@@ -494,17 +494,27 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       /* webpackChunkName: "socketIoClient" */ "socket.io-client"
     );
 
-    const fallbackInitializationHandler = () => {
-      console.info(
-        "[draw] Fallback initialization handler",
-        existingRoomLinkData,
-      );
+    let roomInitializationStarted = false;
+
+    const initializeRoomFromStorage = () => {
+      if (roomInitializationStarted) {
+        return;
+      }
+      roomInitializationStarted = true;
       this.initializeRoom({
         roomLinkData: existingRoomLinkData,
         fetchScene: true,
       }).then((scene) => {
         scenePromise.resolve(scene);
       });
+    };
+
+    const fallbackInitializationHandler = () => {
+      console.info(
+        "[draw] Fallback initialization handler",
+        existingRoomLinkData,
+      );
+      initializeRoomFromStorage();
     };
     this.fallbackInitializationHandler = fallbackInitializationHandler;
 
@@ -569,28 +579,36 @@ class Collab extends PureComponent<CollabProps, CollabState> {
           case WS_SUBTYPES.INVALID_RESPONSE:
             return;
           case WS_SUBTYPES.INIT: {
-            if (!this.portal.socketInitialized) {
-              this.initializeRoom({ fetchScene: false });
-              const remoteElements = decryptedData.payload.elements;
-              const reconciledElements = this.reconcileElements(remoteElements);
-              this.handleRemoteSceneUpdate(reconciledElements, {
-                init: true,
-              });
-              if (reconciledElements.length === 0) {
-                console.info("[draw] Received empty scene from socket payload");
-                Sentry.captureMessage(
-                  "Received empty scene from socket payload",
-                  {
-                    level: Sentry.Severity.Warning,
-                  },
+            const remoteElements = decryptedData.payload.elements;
+            if (roomInitializationStarted) {
+              if (!this.portal.socketInitialized) {
+                this.handleRemoteSceneUpdate(
+                  this.reconcileElements(remoteElements),
                 );
               }
-              // noop if already resolved via init from firebase
-              scenePromise.resolve({
-                elements: reconciledElements,
-                scrollToContent: true,
-              });
+              break;
             }
+            const reconciledElements = this.reconcileElements(remoteElements);
+            if (remoteElements.length === 0) {
+              console.info("[draw] Received empty scene from socket payload");
+              Sentry.captureMessage(
+                "Received empty scene from socket payload",
+                {
+                  level: Sentry.Severity.Warning,
+                },
+              );
+              initializeRoomFromStorage();
+              break;
+            }
+            roomInitializationStarted = true;
+            this.initializeRoom({ fetchScene: false });
+            this.handleRemoteSceneUpdate(reconciledElements, {
+              init: true,
+            });
+            scenePromise.resolve({
+              elements: reconciledElements,
+              scrollToContent: true,
+            });
             break;
           }
           case WS_SUBTYPES.UPDATE:
@@ -676,15 +694,13 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       },
     );
 
-    this.portal.socket.on("first-in-room", async () => {
+    this.portal.socket.on("connect", this.assignUserColorFromSocket);
+
+    this.portal.socket.on("first-in-room", () => {
       if (this.portal.socket) {
         this.portal.socket.off("first-in-room");
       }
-      const sceneData = await this.initializeRoom({
-        fetchScene: true,
-        roomLinkData: existingRoomLinkData,
-      });
-      scenePromise.resolve(sceneData);
+      initializeRoomFromStorage();
     });
 
     this.portal.socket.on(
@@ -705,6 +721,18 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     return scenePromise;
   };
 
+  private assignUserColorFromSocket = () => {
+    if (this.portal.socket?.id) {
+      if (!this.state.userColor) {
+        this.setUserColor(
+          getUserColorFromSearchParams(
+            this.portal.socket.id || getUsernameFromSearchParams(),
+          ),
+        );
+      }
+    }
+  };
+
   private initializeRoom = async ({
     fetchScene,
     roomLinkData,
@@ -723,15 +751,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       );
     }
 
-    if (this.portal.socket?.id) {
-      if (!this.state.userColor) {
-        this.setUserColor(
-          getUserColorFromSearchParams(
-            this.portal.socket.id || getUsernameFromSearchParams(),
-          ),
-        );
-      }
-    }
+    this.assignUserColorFromSocket();
 
     if (fetchScene && roomLinkData && this.portal.socket) {
       this.excalidrawAPI.resetScene();
