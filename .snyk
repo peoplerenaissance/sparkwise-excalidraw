@@ -33,4 +33,20 @@ ignore:
           patterns set by this repository or by those tools.
         expires: 2027-01-16T00:00:00.000Z
         created: 2026-10-23T00:00:00.000Z
+  SNYK-JS-PICOMATCH-23050693:
+    - '*':
+        reason: >-
+          No fixed version is available. Reached only through build, lint and
+          test tooling, including the build-time SCSS compiler sass, on glob
+          patterns set by this repository or by those tools.
+        expires: 2027-01-16T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
+  SNYK-JS-FFLATE-23401432:
+    - '*':
+        reason: >-
+          Not applicable. The affected functions are unzip and unzipSync.
+          posthog-js, the only path here, uses fflate to gzip outgoing data and
+          never unzips. Every posthog-js release still requires fflate 0.4.
+        expires: 2027-01-16T00:00:00.000Z
+        created: 2026-12-23T00:00:00.000Z
 patch: {}
