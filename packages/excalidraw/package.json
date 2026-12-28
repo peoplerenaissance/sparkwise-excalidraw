@@ -133,7 +133,7 @@
     "size": "yarn build:umd && size-limit"
   },
   "resolutions": {
-    "ws": "8.21.2",
+    "ws": "8.23.2",
     "braces": "3.0.3"
   }
 }
